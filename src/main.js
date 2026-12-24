@@ -88,6 +88,20 @@ export class Strada {
     report(0,'Opening the route')
     const game=this.game=new Renderer(canvas,v=>report(.54*v,v<.49?'Loading the landscape':'Preparing the road'))
     await Promise.all([game.prepare(this.prefs.quality,()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.prefs.best,staging)])
+    if(params.get('babylon')==='1'){
+      const preview=document.createElement('canvas')
+      preview.width=640;preview.height=360
+      preview.setAttribute('aria-label','STRADA Babylon.js WebGPU road and vehicle preview')
+      Object.assign(preview.style,{position:'fixed',right:'16px',bottom:'16px',width:'min(42vw,640px)',height:'auto',aspectRatio:'16 / 9',zIndex:'9999',border:'1px solid rgba(255,255,255,.35)',borderRadius:'8px',background:'#080d12',pointerEvents:'none'})
+      document.body.append(preview)
+      try{
+        const bridge=await game.enableBabylonBridge(preview)
+        window.__stradaBabylon={bridge,canvas:preview}
+      }catch(error){
+        preview.remove()
+        console.warn('Babylon preview could not start; the original STRADA renderer remains active.',error)
+      }
+    }
     this.hud.chart.attach(game)
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)

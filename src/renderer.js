@@ -21,6 +21,7 @@ import {signage} from './signage.js'
 import {surfaceMaterials} from './surface.js'
 import {Landscape} from './landscape.js'
 import {corridor} from './road.js'
+import {BabylonSceneBridge} from './babylon/bridge.js'
 import {RoadBands} from './road-bands.js'
 import {vehicleData,Motor,lineup} from './motor.js'
 import {ContactTrails} from './contact-trails.js'
@@ -99,6 +100,8 @@ export class Renderer {
     this.stage=new T.Group()
     this.scene.add(this.stage)
     this.chunks=new Map()
+    this.roadPackets=new Map()
+    this.babylonBridge=null
     this.bands=new RoadBands(this.stage)
     this.barriers=new BarrierMeshes()
     this.scale=1
@@ -260,6 +263,7 @@ export class Renderer {
     this.car.setPaint(tint)
     this.reflector.setPaint(tint)
     this.scene.add(this.car,this.reflector)
+    this.babylonBridge?.setVehicle(this.car)
     this.trails.reset()
     this.force=true
   }
@@ -308,6 +312,16 @@ export class Renderer {
     // maps rather than rebuilding the entire cube on the first throttle.
     this.mirrorMark=-Infinity
     this.optics.valid=false
+    this.babylonBridge?.resize()
+  }
+  async enableBabylonBridge(canvas,options={}){
+    if(this.babylonBridge)this.babylonBridge.dispose()
+    const bridge=new BabylonSceneBridge(canvas,options)
+    await bridge.initialize()
+    this.babylonBridge=bridge
+    for(const [index,packets] of this.roadPackets)bridge.setRoadChunk(index,packets)
+    if(this.car)bridge.setVehicle(this.car)
+    return bridge
   }
   stream(d,jump=false){
     const c=Math.floor(d/CHUNK)
@@ -316,10 +330,13 @@ export class Renderer {
     this.landscape.warm(c)
     const {road,rear}=this.view
     for(const [k,g] of this.chunks)if(k<c-rear||k>c+road){
-      this.chunks.delete(k);release(g)
+      this.chunks.delete(k);this.roadPackets.delete(k);this.babylonBridge?.removeRoadChunk(k);release(g)
     }
     for(let i=c-rear;i<=c+road;i++)if(!this.chunks.has(i)){
-      const g=corridor(i*CHUNK,this.materials,this.landscape.get('road',i))
+      const packets=this.landscape.get('road',i)
+      const g=corridor(i*CHUNK,this.materials,packets)
+      this.roadPackets.set(i,packets)
+      this.babylonBridge?.setRoadChunk(i,packets)
       this.chunks.set(i,g)
       this.stage.add(g)
       g.updateMatrixWorld(true)
@@ -599,6 +616,18 @@ export class Renderer {
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
+    this.babylonBridge?.syncFrame(this.car,this.camera,{
+      uniforms:this.u,
+      rain:this.u.rain.value,
+      time:s.time??time,
+      speed:s.vel,
+      motion:shutter,
+      still,
+      lensRadius:this.lens.radius,
+      lensFocus:this.lens.focus,
+      cameraFar:this.camera.far,
+      crashFx:this.crashes
+    })
     const around=!!orbit||this.look.enabled||this.incident
     this.crinale.update(d,this.view,around)
     this.bridges.update(d,this.view,around)

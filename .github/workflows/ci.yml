@@ -1,0 +1,47 @@
+name: Baseline and migration checks
+
+on:
+  push:
+    branches:
+      - main
+      - babylon-webgpu-migration
+  pull_request:
+    branches:
+      - main
+      - babylon-webgpu-migration
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strada-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run test suite
+        run: npm test
+      - name: Install Chromium for Babylon browser smoke test
+        run: npx playwright install --with-deps chromium
+      - name: Verify Babylon WebGPU and WebGL post-processing in Chromium
+        run: npm run test:browser
+      - name: Build production bundle
+        run: npm run build
+      - name: Verify route data
+        run: npm run verify:route
+      - name: Build portable edition
+        run: node tools/portable.mjs
+      - name: Verify portable build
+        run: npm run verify:portable
