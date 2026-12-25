@@ -58,6 +58,7 @@ export class Input {
     addEventListener('contextmenu',e=>{if(e.target.closest?.('#touch'))e.preventDefault()})
   }
   clear(){
+    this.app.phone?.clear()
     this.feedback.stop()
     this.keys.clear()
     this.deck.clear()
@@ -111,6 +112,7 @@ export class Input {
     }
     this.feedback.attach(app.prefs.vibration&&this.controller&&!app.menu.page?this.pad:null)
     for(const code of this.keys)apply(directions[code])
+    app.phone?.read(v)
     this.deck.read(v)
     v.turn=clamp(v.turn,-1,1)
     v.look=clamp(v.look,-1,1)
