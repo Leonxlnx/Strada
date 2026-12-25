@@ -1,3 +1,4 @@
+import {Phone} from './phone.js'
 import {profiles,pixelBudget} from './fidelity.js'
 import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
@@ -109,6 +110,15 @@ export class Strada {
     else{
       loader.classList.add('done')
       setTimeout(()=>loader.hidden=true,470)
+    }
+    if(import.meta.env.STRADA_PHONE&&!staging){
+      this.phone=new Phone(this)
+      const entry=document.createElement('button')
+      entry.className='phoneEntry'
+      entry.textContent='Drive with phone'
+      entry.onclick=()=>{entry.blur();this.menu.show('phone')}
+      this.hud.root.append(entry)
+      addEventListener('pagehide',()=>{if(this.phone.attempt)this.phone.stop()})
     }
     this.ready=true
     this.duo.ready()
