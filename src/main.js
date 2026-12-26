@@ -1,5 +1,4 @@
 import {profiles,pixelBudget} from './fidelity.js'
-import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
 import {Journey} from './journey.js'
 import {FramePacer,frameRates} from './pacing.js'
@@ -458,7 +457,7 @@ export class Strada {
 }
 
 async function start(){
-  const release=showPlates(loader)
-  try{const app=new Strada();await app.prepare()}finally{release()}
+  const app=new Strada()
+  await app.prepare()
 }
 export function launch(){return start().catch(fatal)}
