@@ -622,6 +622,9 @@ export class Renderer {
       this.flatGround.position.y=this.car.position.y-.7
       this.positionCamera(s,orbit)
       this.lens.set(this.camera,this.car,orbit,this.cockpit)
+      // The test renderer bypasses the normal world passes, so update the
+      // scene graph explicitly before drawing the car and new ground.
+      this.scene.updateMatrixWorld()
       this.r.setRenderTarget(null)
       this.r.render(this.scene,this.camera)
       this.frame++
