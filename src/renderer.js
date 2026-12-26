@@ -209,13 +209,45 @@ export class Renderer {
     this.data[0]=data
     await this.changeCar(0)
     if(!WORLD_ENABLED){
-      this.flatGround=new T.Mesh(
-        new T.PlaneGeometry(12000,12000),
-        new T.MeshBasicMaterial({color:0x58634e})
-      )
+      // Poly Haven "Forest Ground 01" (CC0), loaded as a real PBR surface.
+      // 2K maps keep the temporary open test area reasonably light for browsers.
+      const groundBase='https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/forrest_ground_01/forrest_ground_01_'
+      const textureLoader=new T.TextureLoader()
+      const groundMap=(suffix,colorSpace=T.NoColorSpace)=>{
+        const texture=textureLoader.load(
+          groundBase+suffix+'_2k.png',
+          undefined,undefined,
+          error=>console.warn('STRADA ground texture failed to load:',suffix,error)
+        )
+        texture.wrapS=T.RepeatWrapping
+        texture.wrapT=T.RepeatWrapping
+        texture.repeat.set(6000,6000)
+        texture.colorSpace=colorSpace
+        texture.anisotropy=Math.min(8,this.r.capabilities.getMaxAnisotropy())
+        return texture
+      }
+      const groundGeometry=new T.PlaneGeometry(12000,12000)
+      groundGeometry.setAttribute('uv2',groundGeometry.attributes.uv.clone())
+      this.flatGround=new T.Mesh(groundGeometry,new T.MeshStandardMaterial({
+        color:0xffffff,
+        map:groundMap('diff',T.SRGBColorSpace),
+        normalMap:groundMap('nor_gl'),
+        roughnessMap:groundMap('rough'),
+        aoMap:groundMap('ao'),
+        aoMapIntensity:.72,
+        roughness:1,
+        metalness:0
+      }))
       this.flatGround.rotation.x=-Math.PI/2
+      this.flatGround.position.y=-.7
       this.flatGround.layers.set(2)
       this.scene.add(this.flatGround)
+      const groundAmbient=new T.HemisphereLight(0xdde8f2,0x596047,1.15)
+      groundAmbient.layers.set(2)
+      const groundSun=new T.DirectionalLight(0xffedcf,1.35)
+      groundSun.position.set(-180,260,120)
+      groundSun.layers.set(2)
+      this.scene.add(groundAmbient,groundSun)
     }
     this.setupPost()
     this.resize()
@@ -586,7 +618,8 @@ export class Renderer {
     const d=s.d
     if(!WORLD_ENABLED){
       this.updateCar(s,this.motion&&!still&&!orbit)
-      this.flatGround.position.set(this.car.position.x,this.car.position.y-.7,this.car.position.z)
+      // Keep the texture anchored in world space; only follow terrain height.
+      this.flatGround.position.y=this.car.position.y-.7
       this.positionCamera(s,orbit)
       this.lens.set(this.camera,this.car,orbit,this.cockpit)
       this.r.setRenderTarget(null)
