@@ -24,25 +24,7 @@ svg{display:block;flex-shrink:0}
  background:#0b0f12;transition:opacity .42s ease;isolation:isolate;
  font-family:Bahnschrift,"Segoe UI",Arial,sans-serif;
 }
-#plates,#plates:after,.plate{position:absolute;inset:0;width:100%;height:100%}
-#plates{z-index:-1;background:#0b0f12}
-#plates:after{content:"";background:
- linear-gradient(180deg,rgba(5,9,13,.39),transparent 30%,transparent 66%,rgba(4,6,9,.71) 100%),
- radial-gradient(ellipse 52% 38% at 0% 6%,rgba(8,10,14,.62),transparent)}
-.plate{object-fit:cover;object-position:47% 50%;opacity:0;transition:opacity 1.07s ease;will-change:opacity}
-.plate.visible{opacity:1}
 #load.done{opacity:0}
-.bootBlock,.photoNote{position:absolute;top:calc(6.7vh + env(safe-area-inset-top,0px))}
-.bootBlock{left:var(--margin);display:flex;flex-direction:column;align-items:flex-start}
-.brand{display:inline-flex;color:#fafaf7}
-.brand svg{height:.88em;width:auto}
-#load .brand{width:clamp(188px,min(22.5vw,39vh),525px)}
-#load .brand svg{width:100%;height:auto}
-#load .routeName{letter-spacing:.427em;text-transform:uppercase;font-size:clamp(10px,min(.93vw,1.56vh),21px);font-weight:500;
- margin:.8em 0 0 .11em;color:#eeeeea;line-height:1}
-.photoNote{right:var(--margin);text-align:right;color:#fff;line-height:1.28}
-#plateName{font-weight:500;font-size:clamp(16px,min(1.43vw,2.4vh),32px)}
-#platePlace{display:block;color:#fffcf0dc;font-size:clamp(13px,min(1.03vw,1.83vh),24px);margin-top:.24em}
 .loadFooter{position:absolute;left:var(--margin);right:var(--margin);bottom:calc(6.4vh + env(safe-area-inset-bottom,0px));display:flex;gap:3vw;align-items:flex-end;justify-content:space-between}
 .loadMeter{width:clamp(225px,23.5vw,520px);margin-left:auto;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.68em 1.3em;font-size:clamp(14px,min(1.12vw,2.18vh),24px)}
 #loadMessage,.loadNumber{margin:0;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:.008em}
@@ -65,16 +47,9 @@ svg{display:block;flex-shrink:0}
 }
 @media (max-width:590px) and (orientation:portrait){
  #load{--margin:7vw}
- .photoNote{top:auto;bottom:calc(18vh + env(safe-area-inset-bottom,0px));left:var(--margin);text-align:left}
- #plates:after{background:linear-gradient(180deg,#04091199,transparent 35%,transparent 56%,#040812c9 94%)}
  .loadMeter{width:100%}
- #load .brand{width:53vw}
- #plateName{font-size:21px}
- #platePlace{font-size:15px}
 }
 @media(max-height:500px){
- #load .brand{width:clamp(119px,26vw,190px)}
- #load .routeName{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){
  #load,.plate,#bar:after{transition:none}

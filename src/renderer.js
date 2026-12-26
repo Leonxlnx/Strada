@@ -55,6 +55,8 @@ import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
 
+// Keep the original world code and assets intact; this switch only disables rendering it.
+const WORLD_ENABLED = false
 const V=T.Vector3, M=T.Matrix4
 const defaultViews=[
   {z:5.39,y:2.067,tilt:.147,fov:49.4},
@@ -96,6 +98,7 @@ export class Renderer {
     this.camera.layers.enable(6)
     this.camera.layers.enable(7)
     this.camera.layers.enable(9) // Opaque foreground depth, main camera only
+    if(!WORLD_ENABLED)this.camera.layers.set(2) // Show only the player car and temporary test ground.
     this.stage=new T.Group()
     this.scene.add(this.stage)
     this.chunks=new Map()
@@ -205,6 +208,47 @@ export class Renderer {
     this.cubeCam.layers.enable(3)
     this.data[0]=data
     await this.changeCar(0)
+    if(!WORLD_ENABLED){
+      // Poly Haven "Forest Ground 01" (CC0), loaded as a real PBR surface.
+      // 2K maps keep the temporary open test area reasonably light for browsers.
+      const groundBase='https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/forrest_ground_01/forrest_ground_01_'
+      const textureLoader=new T.TextureLoader()
+      const groundMap=(suffix,colorSpace=T.NoColorSpace)=>{
+        const texture=textureLoader.load(
+          groundBase+suffix+'_2k.png',
+          undefined,undefined,
+          error=>console.warn('STRADA ground texture failed to load:',suffix,error)
+        )
+        texture.wrapS=T.RepeatWrapping
+        texture.wrapT=T.RepeatWrapping
+        texture.repeat.set(6000,6000)
+        texture.colorSpace=colorSpace
+        texture.anisotropy=Math.min(8,this.r.capabilities.getMaxAnisotropy())
+        return texture
+      }
+      const groundGeometry=new T.PlaneGeometry(12000,12000)
+      groundGeometry.setAttribute('uv2',groundGeometry.attributes.uv.clone())
+      this.flatGround=new T.Mesh(groundGeometry,new T.MeshStandardMaterial({
+        color:0xffffff,
+        map:groundMap('diff',T.SRGBColorSpace),
+        normalMap:groundMap('nor_gl'),
+        roughnessMap:groundMap('rough'),
+        aoMap:groundMap('ao'),
+        aoMapIntensity:.72,
+        roughness:1,
+        metalness:0
+      }))
+      this.flatGround.rotation.x=-Math.PI/2
+      this.flatGround.position.y=-.7
+      this.flatGround.layers.set(2)
+      this.scene.add(this.flatGround)
+      const groundAmbient=new T.HemisphereLight(0xdde8f2,0x596047,1.15)
+      groundAmbient.layers.set(2)
+      const groundSun=new T.DirectionalLight(0xffedcf,1.35)
+      groundSun.position.set(-180,260,120)
+      groundSun.layers.set(2)
+      this.scene.add(groundAmbient,groundSun)
+    }
     this.setupPost()
     this.resize()
     this.stream(0,true)
@@ -572,6 +616,20 @@ export class Renderer {
   draw(s,time,orbit,still=false){
     this.r.info.reset()
     const d=s.d
+    if(!WORLD_ENABLED){
+      this.updateCar(s,this.motion&&!still&&!orbit)
+      // Keep the texture anchored in world space; only follow terrain height.
+      this.flatGround.position.y=this.car.position.y-.7
+      this.positionCamera(s,orbit)
+      this.lens.set(this.camera,this.car,orbit,this.cockpit)
+      // The test renderer bypasses the normal world passes, so update the
+      // scene graph explicitly before drawing the car and new ground.
+      this.scene.updateMatrixWorld()
+      this.r.setRenderTarget(null)
+      this.r.render(this.scene,this.camera)
+      this.frame++
+      return
+    }
     this.stream(d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
