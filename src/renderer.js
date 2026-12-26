@@ -55,6 +55,8 @@ import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
 
+// Keep the original world code and assets intact; this switch only disables rendering it.
+const WORLD_ENABLED = false
 const V=T.Vector3, M=T.Matrix4
 const defaultViews=[
   {z:5.39,y:2.067,tilt:.147,fov:49.4},
@@ -96,6 +98,7 @@ export class Renderer {
     this.camera.layers.enable(6)
     this.camera.layers.enable(7)
     this.camera.layers.enable(9) // Opaque foreground depth, main camera only
+    if(!WORLD_ENABLED)this.camera.layers.set(2) // Show only the player car and temporary test ground.
     this.stage=new T.Group()
     this.scene.add(this.stage)
     this.chunks=new Map()
@@ -205,6 +208,15 @@ export class Renderer {
     this.cubeCam.layers.enable(3)
     this.data[0]=data
     await this.changeCar(0)
+    if(!WORLD_ENABLED){
+      this.flatGround=new T.Mesh(
+        new T.PlaneGeometry(12000,12000),
+        new T.MeshBasicMaterial({color:0x58634e})
+      )
+      this.flatGround.rotation.x=-Math.PI/2
+      this.flatGround.layers.set(2)
+      this.scene.add(this.flatGround)
+    }
     this.setupPost()
     this.resize()
     this.stream(0,true)
@@ -572,6 +584,16 @@ export class Renderer {
   draw(s,time,orbit,still=false){
     this.r.info.reset()
     const d=s.d
+    if(!WORLD_ENABLED){
+      this.updateCar(s,this.motion&&!still&&!orbit)
+      this.flatGround.position.set(this.car.position.x,this.car.position.y-.7,this.car.position.z)
+      this.positionCamera(s,orbit)
+      this.lens.set(this.camera,this.car,orbit,this.cockpit)
+      this.r.setRenderTarget(null)
+      this.r.render(this.scene,this.camera)
+      this.frame++
+      return
+    }
     this.stream(d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
