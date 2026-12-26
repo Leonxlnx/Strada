@@ -25,14 +25,6 @@ svg{display:block;flex-shrink:0}
  font-family:Bahnschrift,"Segoe UI",Arial,sans-serif;
 }
 #load.done{opacity:0}
-.bootBlock{position:absolute;top:calc(6.7vh + env(safe-area-inset-top,0px))}
-.bootBlock{left:var(--margin);display:flex;flex-direction:column;align-items:flex-start}
-.brand{display:inline-flex;color:#fafaf7}
-.brand svg{height:.88em;width:auto}
-#load .brand{width:clamp(188px,min(22.5vw,39vh),525px)}
-#load .brand svg{width:100%;height:auto}
-#load .routeName{letter-spacing:.427em;text-transform:uppercase;font-size:clamp(10px,min(.93vw,1.56vh),21px);font-weight:500;
- margin:.8em 0 0 .11em;color:#eeeeea;line-height:1}
 .loadFooter{position:absolute;left:var(--margin);right:var(--margin);bottom:calc(6.4vh + env(safe-area-inset-bottom,0px));display:flex;gap:3vw;align-items:flex-end;justify-content:space-between}
 .loadMeter{width:clamp(225px,23.5vw,520px);margin-left:auto;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.68em 1.3em;font-size:clamp(14px,min(1.12vw,2.18vh),24px)}
 #loadMessage,.loadNumber{margin:0;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:.008em}
@@ -55,13 +47,9 @@ svg{display:block;flex-shrink:0}
 }
 @media (max-width:590px) and (orientation:portrait){
  #load{--margin:7vw}
- .photoNote{top:auto;bottom:calc(18vh + env(safe-area-inset-bottom,0px));left:var(--margin);text-align:left}
  .loadMeter{width:100%}
- #load .brand{width:53vw}
 }
 @media(max-height:500px){
- #load .brand{width:clamp(119px,26vw,190px)}
- #load .routeName{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){
  #load,.plate,#bar:after{transition:none}
