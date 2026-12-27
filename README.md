@@ -107,7 +107,7 @@ node tools/check-audio.mjs --quick
 For a hosted build with one phone controlling the local driver, use a clean checkout of the [Controller+ SDK](https://github.com/controller-plus/sdk) beside Strada. From Strada with dependencies installed, run
 
 ```sh
-git clone --depth 1 --branch v0.40.0 https://github.com/controller-plus/sdk ../sdk
+git clone --depth 1 --branch v0.41.4 https://github.com/controller-plus/sdk ../sdk
 npm run build:phone
 npm run preview
 ```
@@ -116,7 +116,7 @@ Open the printed address on the big screen. Choose **Drive with phone** while pa
 
 Tap **Drive** with the pedals released. Drag the wheel or opt into tilt on the phone. Slide higher on either pedal for more input. Brake through a stop to reverse. HAND applies the handbrake, REAR looks back and the paddles shift in Paddles mode. START opens Pause. Use the D-pad and Select for Restart and race choices. Reopen the same phone tab after a drop and confirm Drive again. Disconnect from Controls or the phone menu. Keyboard, gamepad and touch remain available.
 
-The optional build checks SDK commit `e0f534255a4457a3ae4babc0a3939e61003eb775` and bundles its `src/relay-host.mjs` module graph as `dist/phone-sdk.js`. Distribute `dist/PHONE-LICENSE.md` with it (Controller+ SDK Integration License 0.1, All Blue LLC). Only Connect loads this same-origin module. The host requests a one-seat room from https://controller.plus with the game name and ID, trusts its returned socket and invitation, and disables peer links, automatic relay selection and SDK gamepad polling. The service sees connection metadata, the phone's chosen name and inputs, and control layouts. The phone site runs the provider's own client under its privacy terms. Strada sends no scores, car state, private drive credentials or analytics. Host credentials stay in memory. Use a deployment whose policy allows these connections.
+The optional build checks SDK commit `d85fbedf84f17e1ce18cbe5482a36058043c068c` and bundles its `src/relay-host.mjs` module graph as `dist/phone-sdk.js`. Distribute `dist/PHONE-LICENSE.md` with it (Controller+ SDK Integration License 0.1, All Blue LLC). Only Connect loads this same-origin module. The host requests a one-seat room from https://controller.plus with the game name and ID, trusts its returned socket and invitation, and disables peer links, automatic relay selection and SDK gamepad polling. The service sees connection metadata, the phone's chosen name and inputs, and control layouts. The phone site runs the provider's own client under its privacy terms. Strada sends no scores, car state, private drive credentials or analytics. Host credentials stay in memory. Use a deployment whose policy allows these connections.
 
 Run `npm run build` to replace this edition with the default site. `npm run portable` always builds the standalone edition without the SDK. For the optional loopback check after a phone build, install the SDK's test dependencies with `npm ci --prefix ../sdk --ignore-scripts` and run `node tools/phone-check.mjs` from Strada.
 
