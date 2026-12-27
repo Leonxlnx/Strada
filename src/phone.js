@@ -85,8 +85,7 @@ export class Phone {
       if(signal.aborted)return
       const room=await createRoom({game:{id:'strada',name:'Strada'},maxPlayers:1,peer:false,
         localControllers:false,relay:'https://controller.plus',
-        fetchImpl:(url,options)=>fetch(url,{...options,referrerPolicy:'no-referrer',credentials:'omit',
-          signal:options.signal&&AbortSignal.any?AbortSignal.any([signal,options.signal]):signal})})
+        signal,fetchImpl:(url,options)=>fetch(url,{...options,referrerPolicy:'no-referrer',credentials:'omit'})})
       if(this.attempt!==token){room.close();return}
       this.room=room
       // Host reconnect can restore a roster without another join.
