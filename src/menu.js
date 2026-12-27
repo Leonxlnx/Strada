@@ -142,7 +142,7 @@ export class Menu {
     this.root.hidden=false
     $('hud').hidden=true
     const narrow=['pause','photo'].includes(page)
-    this.root.className=page+(narrow?'':' wide')
+    this.root.className=page+(narrow?'':' wide')+(page==='phone'?' controls':'')
     if(page==='photo'){
       this.photoIndex=this.app.prefs.camera===4?interiorFirst:0
       this.orbit=photoView(this.photoIndex,this.app.state.carId)
@@ -160,6 +160,7 @@ export class Menu {
   }
   back(){
     if(!this.page)return
+    if(this.page==='phone'&&this.app.phone.attempt&&!this.app.phone.id)this.app.phone.stop()
     if(this.page==='lobby')this.app.duo.closeWaiting()
     if(this.page==='duoFinish'){this.app.duo.disconnect();return}
     if(this.history.length){
@@ -181,7 +182,7 @@ export class Menu {
   build(){
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={phone:'Phone controls',lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const car=lineup[s.carId]
     const mark=this.app.journey.option(s)
@@ -221,11 +222,12 @@ export class Menu {
       footer=done?'':backHint
     }
     if(this.page==='controls'){
+      const entry=this.app.phone?row('phone','Drive with phone','controls',this.app.phone.status):''
       const keys=[['Accelerate',['W','↑']],['Brake / Reverse',['S','↓']],['Steer',['A','D','←','→']],['Handbrake',['Space']],['Paddles down / up',['Z','X']],['Recover & repair',['R']],['Camera',['C']],['Look left / right',['Q','E']],['Look back',['B']],['Cruise',['V']],['Photo mode',['P']],['Toggle HUD',['H']],['Sound / Next song',['M','N']],['Fullscreen',['F']],['Pause',['Esc']]]
-      body='<div class="stack">'+stats(keys.map(([name,keys])=>[name,keys.map(v=>'<kbd>'+v+'</kbd>').join('')]))+'<div class="detail">Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. LB and RB shift in Paddles mode. A for the handbrake, Y for camera, X for recovery and Menu to pause. In Photo mode, press C to cycle through three exterior views and four cabin views. Use F and G or LB and RB for aperture and focus.</div></div>'
+      body='<div class="stack">'+entry+stats(keys.map(([name,keys])=>[name,keys.map(v=>'<kbd>'+v+'</kbd>').join('')]))+'<div class="detail">Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. LB and RB shift in Paddles mode. A for the handbrake, Y for camera, X for recovery and Menu to pause. In Photo mode, press C to cycle through three exterior views and four cabin views. Use F and G or LB and RB for aperture and focus.</div></div>'
       if(matchMedia('(pointer:coarse)').matches){
         const sliding=p.steering===0
-        body='<div class="stack touchGuide">'+
+        body='<div class="stack touchGuide">'+entry+
           [['steer','Steer',sliding?'Slide the wheel left or right. Release to centre it.':'Hold either direction. Slide between the two buttons to turn.'],
           ['brake','Pedals','Press the tall pedal for power or the wide one to brake. Hold the brake at a stop to reverse. Slide down to ease off.'],
           ['rear','Cameras','Tap the viewfinder to switch views. Hold the mirror to look behind you.'],
@@ -233,7 +235,11 @@ export class Menu {
           ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,title,desc])=>
             '<div>'+icon(pic)+'<div><b>'+title+'</b><p>'+desc+'</p></div></div>').join('')+'</div>'
       }
-      footer=hints(['back','Back','Esc'])
+      footer=this.app.phone?backHint:hints(['back','Back','Esc'])
+    }
+    if(this.page==='phone'){
+      body=this.app.phone.panel(row)
+      footer=backHint
     }
     if(this.page==='settings'){
       body=preferenceRows(this.app,labels,this.group)
@@ -333,6 +339,7 @@ export class Menu {
       const meta=car.name+'<i></i><span class="dim">'+km(s.d/1000)+'</span>'
       this.root.innerHTML='<div class="panel">'+brand+'<h1>'+labelsMap[this.page]+'</h1>'+body+'</div><div class="breadcrumb">'+meta+'</div>'+footer
     }
+    if(this.page==='phone'&&$('phoneCode'))$('phoneCode').textContent=this.app.phone.room.joinCode
     if(this.page==='lobby')this.app.duo.bind()
     if(this.page==='route')drawRoute(s,p.imperial,mark)
     this.items=Array.from(this.root.querySelectorAll('.row'))
@@ -361,7 +368,7 @@ export class Menu {
       if(this.orbit.seat)limitView(this.orbit)
       else this.orbit.pitch=clamp(this.orbit.pitch,.034,1.36)
       this.app.invalidate()
-    }else if(!this.items?.length||this.page==='splits'){
+    }else if(!this.items?.length||this.page==='controls'||this.page==='splits'){
       const box=this.root.querySelector('.stack')
       if(box)box.scrollTop+=step*64
     }else this.highlight(this.index+step)
@@ -408,6 +415,9 @@ export class Menu {
       if(this.items[this.index])this.act(this.items[this.index].dataset.action,step)
       return
     }
+    if(name==='phoneConnect'){app.phone.connect();return}
+    if(name==='phoneStop'){app.phone.stop();return}
+    if(name==='phoneDrive'){app.phone.arm();return}
     if(name==='increase'||name==='decrease'){
       const right=name==='increase'
       if(this.page==='garage'){

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --base=./",
+    "build:phone": "node tools/phone.mjs",
     "portable": "npm run build && node tools/portable.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "verify:portable": "node --max-old-space-size=512 tools/portable-check.mjs",
