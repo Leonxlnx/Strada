@@ -116,6 +116,27 @@ test('Missing SDK and cancellation release the local driver and close late rooms
   assert.deepEqual(sample(),neutral())
 })
 
+test('Cancel aborts room creation without invalidating a retry',async()=>{
+  const {phone}=driver()
+  phone.stop()
+  const signals=[],on=()=>()=>{}
+  const room={players:new Map(),session:{on},on,close(){}}
+  const load=()=>({createRoom:({signal})=>{
+    signals.push(signal)
+    if(signals.length>1)return room
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+  }})
+  const pending=phone.connect(load)
+  await Promise.resolve()
+  assert.equal(signals[0]?.aborted,false)
+  phone.stop()
+  assert.ok(signals[0].aborted)
+  await Promise.all([pending,phone.connect(load)])
+  assert.equal(signals[1].aborted,false)
+  assert.equal(phone.room,room)
+  assert.equal(phone.status,'Scan to pair')
+})
+
 test('Manual shifts, handbrake and repair reach the drive simulation',()=>{
   const {state,phone,send,sample,arm}=driver()
   phone.app.action=name=>{
