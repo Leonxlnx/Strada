@@ -139,8 +139,11 @@ function clearance(other){
 function bodies(s){
   const list=s.raceBodies??(s.raceBodies=[])
   list.length=0
-  for(const row of s.race.order)list.push(row.car||s)
-  if(s.race.difficulty===2){
+  const ultra=s.race.difficulty===2
+  // In Ultra opponents never give way to the player: the player is not an
+  // obstacle for their lane or speed planning (see the block in plan()).
+  for(const row of s.race.order)if(row.car||!ultra)list.push(row.car||s)
+  if(ultra){
     for(const t of s.raceTraffic){
       if(!t.active)continue
       t.road=true
@@ -228,6 +231,22 @@ function plan(s,t){
   // vehicle. Neither driver should steer back into it to make room for
   // the car passing on its far side.
   if(low<=high)lane=clamp(lane,low,high)
+  // Ultra: an opponent just ahead of the player holds the player's line to
+  // stop a pass. This outranks the racing line, but not the oncoming-car rule.
+  if(race.difficulty===2&&!s.finished){
+    const ahead=t.d-s.d
+    if(ahead>1.5&&ahead<40){
+      // Do not hold a lane that is already blocked by slower traffic.
+      const held=clamp(s.l,-2.87,2.87)
+      let blocked=false
+      for(const b of s.raceBodies){
+        if(b===t||b.finished)continue
+        const dz=b.d-t.d
+        if(dz>0&&dz<45&&abs(b.l-held)<clearance(b)&&leadingSpeed(b)<u-1)blocked=true
+      }
+      if(!blocked)lane=held
+    }
+  }
   // Never stay in the path of an oncoming car: fall in behind the traffic
   // beside it instead; the following logic below then brakes for that car.
   lane=max(lane,keep)
