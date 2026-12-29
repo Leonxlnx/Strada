@@ -35,7 +35,7 @@ function settings(){
   let data
   try{data=JSON.parse(localStorage.getItem(saveKey))}catch{}
   if(!data)return p
-  const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
+  const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:2,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
   for(const key in p){
     const value=data[key]
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
@@ -240,7 +240,7 @@ export class Strada {
     g.cockpit.imperial=!!p.imperial
     g.cockpit.hands=p.hands
     this.quality()
-    s.assist=p.assist?'sport':'tour'
+    s.assist=['tour','sport','manual'][p.assist]||'tour'
     s.manual=p.gearbox===1
     if(!s.manual)s.request=0
     if(!s.competing)s.difficulty=p.difficulty

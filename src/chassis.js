@@ -164,7 +164,9 @@ export function resetChassis(s){
 // banked curve changes this tangent even with both wheels pointed straight.
 export function stepChassis(s,input,dt){
   const cfg=setup[s.carId],car=lineup[s.carId]
-  const auto=s.autopilot,tour=s.assist==='tour'
+  const auto=s.autopilot
+  const manualAssist=s.assist==='manual'&&!auto
+  const tour=s.assist==='tour'
   const pilot=auto||tour
   const hand=s.wrecked?0:clamp(+input.hand||0,0,1)
   const turn=s.wrecked?0:clamp(+input.turn||0,-1,1)
@@ -207,13 +209,24 @@ export function stepChassis(s,input,dt){
   const reverse=dir<0
   const inputMax=min(speed*.887*cfg.lock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
   const preview=curve(s.d+u*(auto ? .138:.103))
-  // Timed sectors deliberately leave most of each turn to the driver.
-  const feed=auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
+
+  // Manual mode removes automatic road-following assistance.
+  const feed=manualAssist?0:
+    auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
+
   const rFeed=preview*u*feed/max(.82,1-s.l*preview)
-  const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
+
+  const straighten=manualAssist?0:clamp(speed*.53,.06,pilot?3.92:2.89)
+
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse?0:(rFeed-straighten*headingError)
-  const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
+
+  const aimAssist=manualAssist||reverse
+    ?0
+    :(rFeed-straighten*headingError)
+
+  const demand=(s.angle+s.alignment)*inputMax*dir+
+    (manualAssist?0:(1-.727*s.hand)*aimAssist)
+
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
   // Geometric lock, slip compensation, then a stabilizing rack correction.
@@ -269,16 +282,24 @@ export function stepChassis(s,input,dt){
   const imbalance=clamp(split,-splitLimit,splitLimit)
   const roadMoment=(dir*ride.pull+imbalance*ride.track*.5)*(pilot ? .283:.555)*smooth(2,9,speed)
   const yawMoment=(a*fy-b*fy1+roadMoment)/cfg.inertia
-  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)
+  const stability=manualAssist?0:
+    ((pilot?3.83:2.47)+4.78*brake)*
+    (1-.878*s.hand)*smooth(3,13,speed)
   const yawSafe=clamp(grip/max(6,speed),.138,2.1)
   const counter=beta*stability*(1.62+smooth(.07,.184,abs(beta))*2.21)
-  const corrective=clamp((target-r)*stability+counter,-3.83,3.83)
-  const spin=clamp((abs(r)-yawSafe*1.24)*5.58,0,6.6)*sign(r)
+  const corrective=manualAssist
+    ?0
+    :clamp((target-r)*stability+counter,-3.83,3.83)
+  const spin=manualAssist
+    ?0
+    :clamp((abs(r)-yawSafe*1.24)*5.58,0,6.6)*sign(r)
   const yawAcc=yawMoment+corrective-spin*(1-.63*s.hand)
   const maxSpin=auto ? .32:.986
   // Stability control arrests a developing spin before the car can face
   // backwards in this road corridor, but leaves the driven axle free to slip.
-  const arrest=smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
+  const arrest=manualAssist
+    ?0
+    :smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
   let nextR=clamp(r+(yawAcc-sign(s.yaw)*arrest*14)*dt,-3.15,3.15)
   // Integrate momentum in the original frame, then rotate it into the
   // new body frame. An Euler approximation to the rotation added kinetic
