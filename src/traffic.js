@@ -22,26 +22,57 @@ function createCar(rng,d,dir){
   }
 }
 function spacing(rng,dir){return dir===1?334+rng()*235:460+rng()*313}
-function stream(s,start){
-  const rng=s.trafficRandom=random(4631+Math.floor(start/40))
-  const list=s.traffic=[]
+function stream(s,start,field='traffic'){
+  const race=field==='raceTraffic'
+  const rng=random(4631+Math.floor(start/40))
+  const list=s[field]=[]
+
   for(const [dir,first] of [[1,68],[-1,306]]){
     let d=start+first
+
     while(d<min(LENGTH+34,start+ahead)){
       list.push(createCar(rng,d,dir))
       d+=spacing(rng,dir)
     }
-    if(start>426)list.push(createCar(rng,start-(dir===1?312:251),dir))
+
+    if(start>426&&!race){
+      list.push(createCar(rng,start-(dir===1?312:251),dir))
+    }
   }
-  s.nextNorth=spacing(rng,1)
-  s.nextSouth=spacing(rng,-1)
-  s.nextTrafficPlan=0
+
+  if(race){
+    s.raceTrafficRandom=rng
+    s.raceNextNorth=spacing(rng,1)
+    s.raceNextSouth=spacing(rng,-1)
+    s.raceNextTrafficPlan=0
+  }else{
+    s.trafficRandom=rng
+    s.nextNorth=spacing(rng,1)
+    s.nextSouth=spacing(rng,-1)
+    s.nextTrafficPlan=0
+  }
 }
 export function resetTraffic(s,start){
   s.race=null
-  if(s.competing)resetRace(s)
-  else if(s.pair){s.traffic=[];s.streaming=false}
-  else stream(s,start)
+  s.raceTraffic=[]
+
+  if(s.competing){
+    resetRace(s)
+
+    if(s.race.difficulty===2){
+      stream(s,start,'raceTraffic')
+    }
+
+    s.streaming=false
+
+  }else if(s.pair){
+    s.traffic=[]
+    s.streaming=false
+
+  }else{
+    stream(s,start)
+  }
+
   s.nearby=[]
   s.nextPlan=0
   s.cruiseTarget=0
@@ -51,32 +82,41 @@ export function resetTraffic(s,start){
 
 // Maintain moving streams outside the camera and minimap. Spacing follows
 // the last active car so queues stay clear beyond the draw distance.
-function maintain(s){
-  const list=s.traffic, rng=s.trafficRandom
+function maintain(s,list=s.traffic,race=false){
+  const rng=race?s.raceTrafficRandom:s.trafficRandom
+
+  const northKey=race?'raceNextNorth':'nextNorth'
+  const southKey=race?'raceNextSouth':'nextSouth'
+
   let north=-Infinity,south=-Infinity,tail=Infinity
+
   for(let i=list.length-1;i>=0;i--){
     const t=list[i],gap=t.d-s.d
+
     if(!t.active||gap>ahead+45||gap< -behind){
       t.active=false
       list.splice(i,1)
     }else if(t.sign===1){
       north=max(north,gap)
       tail=min(tail,gap)
-    }else south=max(south,gap)
+    }else{
+      south=max(south,gap)
+    }
   }
+
   if(s.d+ahead<LENGTH+34){
-    if(north<ahead-s.nextNorth){
+    if(north<ahead-s[northKey]){
       list.push(createCar(rng,s.d+ahead,1))
-      s.nextNorth=spacing(rng,1)
+      s[northKey]=spacing(rng,1)
     }
-    if(south<ahead-s.nextSouth){
+
+    if(south<ahead-s[southKey]){
       list.push(createCar(rng,s.d+ahead,-1))
-      s.nextSouth=spacing(rng,-1)
+      s[southKey]=spacing(rng,-1)
     }
   }
-  // Trailing cars never materialize on the starting grid or feed an
-  // indefinitely growing queue if the player parks in the driving lane.
-  if(tail> -137&&s.d>behind&&s.vel>2&&s.d<LENGTH-70){
+
+  if(!race&&tail> -137&&s.d>behind&&s.vel>2&&s.d<LENGTH-70){
     list.push(createCar(rng,s.d-behind+29,1))
   }
 }
@@ -96,8 +136,7 @@ function follow(gap,speed,leaderSpeed){
 }
 // Drivers plan ten times per second. Kinematics and contact impulses
 // still run at full simulation frequency, including during emergency stops.
-function plan(s){
-  const list=s.traffic
+function plan(s,list=s.traffic){
   for(const t of list){
     if(!t.active||t.wrecked)continue
     const direction=t.sign
@@ -130,6 +169,19 @@ function plan(s){
     }else if(dp<=0&&dp>-42&&dx<3.12&&direction>0&&s.vel>t.speed+1.62){
       // Stay predictable, but leave more room to a faster touring driver.
       lane=max(lane,2.392)
+    }
+    if(list===s.raceTraffic){
+      // Road drivers also give way to the race opponents.
+      for(const o of s.traffic){
+        if(!o.active||o.finished||o.vel<3)continue
+        const dq=(o.d-t.d)*direction
+        const dy=abs(t.l-o.l)-abs(sin(o.yaw))*1.45
+        if(dq>0&&dq<83&&dy<2.69){
+          lane=2.717
+          if(direction===1||o.wrecked||o.vel<1.6)target=min(target,follow(dq,t.speed,o.vel*direction))
+          else if(dq<55)target=min(target,max(0,(dq-6.2)*.586))
+        }
+      }
     }
     if(s.passing&&s.autopilot&&direction===1&&t.d<=s.passing.d&&t.d>s.d-12){
       // A yielding driver takes the outside of the lane and eases off.
@@ -254,8 +306,56 @@ function moveCar(t,dt){
   t.travel+=t.speed*dt
   if(t.d< -91||t.d>LENGTH+38)t.active=false
 }
+
+function updateRaceRoadTraffic(s,dt){
+  const list=s.raceTraffic
+  const near=s.nearby
+
+  if(dt===0||s.time>=s.raceNextTrafficPlan){
+    s.raceNextTrafficPlan=s.time+.094
+
+    maintain(s,list,true)
+    plan(s,list)
+  }
+
+  for(const t of list){
+    if(!t.active)continue
+
+    if(dt)moveCar(t,dt)
+
+    const gap=t.d-s.d
+
+    if(abs(gap)>462)continue
+
+    // Collisions with race opponents and other road traffic.
+    for(const other of near){
+      if(abs(t.d-other.d)<5.5){
+        vehicleContact(other,t,false)
+      }
+    }
+
+    if(!t.railPaint&&abs(t.l)>2.38){
+      t.railPaint=paint(t.tint).toArray()
+    }
+
+    barrierContact(t,false,s.rails)
+
+    near.push(t)
+  }
+
+  near.sort((a,b)=>abs(a.d-s.d)-abs(b.d-s.d))
+}
+
 export function updateTraffic(s,dt){
-  if(s.competing)return stepRace(s,dt)
+  if(s.competing){
+    stepRace(s,dt)
+
+    if(s.race?.difficulty===2){
+      updateRaceRoadTraffic(s,dt)
+    }
+
+    return
+  }
   const near=s.nearby
   near.length=0
   if(s.pair){

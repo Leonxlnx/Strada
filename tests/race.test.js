@@ -36,7 +36,7 @@ test('race grid, staging, selections, start and separate drive and trial state',
   assert.equal(s.racing,false)
   assert.equal(s.competing,true)
   assert.equal(s.race.difficulty,1)
-  assert.deepEqual(difficultyNames,['Club','Pro'])
+  assert.deepEqual(difficultyNames,['Club','Pro','Ultra'])
   assert.deepEqual(s.race.order.map(row=>row.grid),[1,2,3,4,5,6])
   assert.equal(s.race.player,s.race.order[5])
   assert.equal(s.race.player.carId,1)

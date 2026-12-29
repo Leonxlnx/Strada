@@ -395,7 +395,7 @@ export class Renderer {
     const cars=this.trafficPool,lights=this.u.cars.value,axes=this.u.axes.value
     const list=s.nearby??[]
     const back=this.look.enabled||this.incident?278:this.camIndex===4?146:26
-    const visible=t=>t.active&&Math.abs(t.d-s.d)<278&&(t.d>s.d-back||orbit)
+    const visible=t=>t.active&&Math.abs(t.d-s.d)<278
     for(const [t,car] of cars)if(!visible(t)||!list.includes(t)){
       if(car.data.lite)this.standby[car.data.variant??t.id].push(car)
       car.removeFromParent()
