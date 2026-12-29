@@ -5,6 +5,8 @@ import {lineup,paint} from './motor.js'
 import {LENGTH,clamp,curve,smooth} from './route.js'
 
 const {abs,cos,sin,max,min,sign,sqrt}=Math
+// 0.1 mile: the distance the HUD shows to the car behind.
+const CHASE_RANGE=160.9344,CHASE_BOOST=1.22
 export const difficultyNames=['Club','Pro','Ultra']
 export const raceGrid=[
   {name:'G. Serra',carId:1,tint:1},
@@ -105,19 +107,19 @@ export function resetRace(s){
 
 // Look ahead far enough to brake for the next turn. Braking distance
 // combines the driver's reserve, current grip and a short reaction time.
-function pace(t,level){
+function pace(t,level,boost=1){
   const p=t.driver,u=max(0,t.speed)
   const dampness=t.wetness*(1-.53*t.lamps)
   const gripBonus=[0,2.18,3.55][level]
   const brakeBonus=[0,2.12,3.2][level]
 
-  const grip=(p.grip+gripBonus)*
+  const grip=boost*(p.grip+gripBonus)*
     (1.077-.085*dampness-.025*t.rain)
 
-  const decel=(p.brake+brakeBonus)*
+  const decel=boost*(p.brake+brakeBonus)*
     (1.06-.078*dampness)
   const margin=9.7+u*.247
-  let limit=t.desired*t.desired
+  let limit=(t.desired*boost)**2
   for(let i=0;i<=246;i+=6){
     const d=t.d+i,k=abs(curve(d))
     if(k<.001)continue
@@ -139,23 +141,29 @@ function clearance(other){
 function bodies(s){
   const list=s.raceBodies??(s.raceBodies=[])
   list.length=0
+  const all=s.raceBodiesAll??(s.raceBodiesAll=[])
+  all.length=0
   const ultra=s.race.difficulty===2
   // In Ultra opponents never give way to the player: the player is not an
   // obstacle for their lane or speed planning (see the block in plan()).
-  for(const row of s.race.order)if(row.car||!ultra)list.push(row.car||s)
+  for(const row of s.race.order){
+    if(row.car||!ultra)list.push(row.car||s)
+    all.push(row.car||s)
+  }
   if(ultra){
     for(const t of s.raceTraffic){
       if(!t.active)continue
       t.road=true
       t.vel=t.speed*t.sign
       list.push(t)
+      all.push(t)
     }
   }
   return list
 }
 
-function openSide(s,t,side,gap,leader){
-  for(const b of s.raceBodies){
+function openSide(s,t,side,gap,leader,bodies){
+  for(const b of bodies){
     if(b===t||b===leader||b.finished)continue
     const dz=b.d-t.d
     if(dz< -12-max(0,b.vel-t.vel)*1.3||dz>min(86,gap+14))continue
@@ -169,9 +177,14 @@ function openSide(s,t,side,gap,leader){
 
 function plan(s,t){
   const race=s.race,u=max(0,t.speed)
-  const free=pace(t,race.difficulty)
+  // Ultra: once the leading player is within 0.1 mile, opponents drop
+  // their pace limits to close in. Each one was given a 50% chance to pass.
+  const chase=race.chasing
+  const free=pace(t,race.difficulty,chase?CHASE_BOOST:1)
+  // A passer has to see the player to steer round it.
+  const others=chase&&t.passer?s.raceBodiesAll:s.raceBodies
   let target=free,side=t.side,leader=null,gap=Infinity,close=false
-  for(const b of s.raceBodies){
+  for(const b of others){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz< -45||dz>132)continue
@@ -190,7 +203,7 @@ function plan(s,t){
     if(gap<min(125,40+closure*2.07)&&
         (v<free-.86||closure>1.2||leader.wrecked||leader.delay>.12)){
       const choice=abs(leader.l)>.56?-sign(leader.l):side
-      if(openSide(s,t,choice,gap,leader)){
+      if(openSide(s,t,choice,gap,leader,others)){
         side=choice
         t.commit=t.time+2.42
       }
@@ -205,7 +218,7 @@ function plan(s,t){
   let lane=paired?1.87*side:line
   if(!paired&&abs(t.l)>.83)side=sign(t.l)
   let low=-2.87,high=2.87,keep=-Infinity
-  for(const b of s.raceBodies){
+  for(const b of others){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz< -10||dz>(b.road&&b.sign<0?210:96))continue
@@ -251,7 +264,7 @@ function plan(s,t){
   // beside it instead; the following logic below then brakes for that car.
   lane=max(lane,keep)
   lane=clamp(lane,-2.87,2.87)
-  for(const b of s.raceBodies){
+  for(const b of others){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz<=0||dz>139)continue
@@ -271,6 +284,11 @@ function plan(s,t){
     const room=dz-5.25-2.37*max(0,margin+.08-overlap)
     const creep=v>=0&&!onLine&&parked>0?clamp(room*.93,0,4.35)*parked:0
     target=min(target,max(creep,min(stop,follow)))
+  }
+  if(chase&&!t.passer&&!s.finished){
+    // Those that lost the roll catch up but sit behind the player.
+    const dz=s.d-t.d
+    if(dz>0&&dz<120)target=min(target,max(0,s.vel+(dz-9)*.35))
   }
   t.side=side
   t.targetSpeed=target
@@ -336,6 +354,11 @@ export function stepRace(s,dt){
   }
   if(r.elapsed>=r.nextPlan){
     r.nextPlan=r.elapsed+.078
+    const chasing=r.difficulty===2&&r.place===1&&r.behind!=null&&r.behind<=CHASE_RANGE
+    if(chasing&&!r.chasing){
+      for(const row of r.order)if(row.car)row.car.passer=Math.random()<.5
+    }
+    r.chasing=chasing
     bodies(s)
     for(const row of r.order){
       if(row.player||row.finishTime!=null)continue
