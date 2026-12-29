@@ -277,10 +277,12 @@ function runOff(t,dt){
   if(t.d>LENGTH+68)t.active=false
 }
 
-function visible(s){
+function visible(s,roads=null){
   const near=s.nearby
   near.length=0
   for(const t of s.traffic)if(t.active&&abs(t.d-s.d)<=462)near.push(t)
+  // Ultra: ordinary road cars must stay in the list or they are never drawn.
+  if(roads)for(const t of roads)if(t.active&&abs(t.d-s.d)<=462)near.push(t)
   near.sort((a,b)=>abs(a.d-s.d)-abs(b.d-s.d))
 }
 
@@ -376,5 +378,5 @@ export function scoreRace(s,before,dt){
       s.event('pass',abs(s.l-t.l))
     }
   }
-  visible(s)
+  visible(s,s.race.difficulty===2?s.raceTraffic:null)
 }

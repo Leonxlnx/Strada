@@ -35,7 +35,7 @@ function stream(s,start,field='traffic'){
       d+=spacing(rng,dir)
     }
 
-    if(start>426){
+    if(start>426&&!race){
       list.push(createCar(rng,start-(dir===1?312:251),dir))
     }
   }
@@ -116,7 +116,7 @@ function maintain(s,list=s.traffic,race=false){
     }
   }
 
-  if(tail> -137&&s.d>behind&&s.vel>2&&s.d<LENGTH-70){
+  if(!race&&tail> -137&&s.d>behind&&s.vel>2&&s.d<LENGTH-70){
     list.push(createCar(rng,s.d-behind+29,1))
   }
 }
@@ -137,7 +137,6 @@ function follow(gap,speed,leaderSpeed){
 // Drivers plan ten times per second. Kinematics and contact impulses
 // still run at full simulation frequency, including during emergency stops.
 function plan(s,list=s.traffic){
-  const list=s.traffic
   for(const t of list){
     if(!t.active||t.wrecked)continue
     const direction=t.sign
