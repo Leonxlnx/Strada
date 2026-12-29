@@ -95,7 +95,7 @@ function powertrain(s,cfg,dt){
   const power=hp*745.7*.893/s.car.weight
   const coupledSpeed=cfg.gears[max(0,s.gear-1)]/3.6
   const demand=back?-s.driveLoad*5.31*smooth(11.9,10.43,speed):
-    s.driveLoad*power*torque/coupledSpeed*(1-.83*shiftCut)*smooth(s.car.speed+2,s.car.speed-5,s.kmh)
+    s.driveLoad*power*(s.surge||1)*torque/coupledSpeed*(1-.83*shiftCut)*smooth(s.car.speed+2,s.car.speed-5,s.kmh)
   const drag=power/(s.car.speed/3.6)**3*speed*speed*.89+s.ride.wingDragN/s.car.weight
   const rolling=.129+.005*speed+s.ride.drag
   // A loaded steel rail or rubbed sidewall consumes power while contact
@@ -187,7 +187,7 @@ export function stepChassis(s,input,dt){
   s.normalG=damp(s.normalG,vertical,8,dt)
   s.lamps=tunnelShade(s.d)
   const wet=s.wetness*(1-.54*s.lamps)
-  const coefficient=car.grip*(1.274-.221*wet)*(pilot?1.065:1)
+  const coefficient=car.grip*(1.274-.221*wet)*(pilot?1.065:1)*(s.gripSurge||1)
   stepAero(s,dt)
   const wingDown=s.ride.wingDownN/car.weight
   const g=GRAVITY*(s.normalG+cfg.aero*speed*speed)+wingDown

@@ -6,7 +6,7 @@ import {LENGTH,clamp,curve,smooth} from './route.js'
 
 const {abs,cos,sin,max,min,sign,sqrt}=Math
 // 0.1 mile: the distance the HUD shows to the car behind.
-const CHASE_RANGE=160.9344,CHASE_BOOST=1.22
+const CHASE_RANGE=160.9344,ONCOMING_NEAR=110,SURGE=1.2,GRIP_SURGE=1
 export const difficultyNames=['Club','Pro','Ultra']
 export const raceGrid=[
   {name:'G. Serra',carId:1,tint:1},
@@ -162,11 +162,22 @@ function bodies(s){
   return list
 }
 
-function openSide(s,t,side,gap,leader,bodies){
+// Seconds before an oncoming road car reaches us, against how long the
+// pass needs (see plan). A pass may only start if it finishes with margin.
+function oncomingFree(t,b,dz,need,margin){
+  return dz<-5||dz>ONCOMING_NEAR&&dz/max(1,t.vel-b.vel)>need*margin[0]+margin[1]
+}
+// Spare time wanted when starting a pass: need*[0]+[1] seconds.
+const START_MARGIN=[1.4,1.2]
+
+function openSide(s,t,side,gap,leader,bodies,need){
   for(const b of bodies){
     if(b===t||b===leader||b.finished)continue
     const dz=b.d-t.d
-    if(dz< -12-max(0,b.vel-t.vel)*1.3||dz>min(86,gap+14))continue
+    if(b.road&&b.sign<0){
+      // Oncoming cars are judged on arrival time, not on distance.
+      if(dz>400||oncomingFree(t,b,dz,need,START_MARGIN))continue
+    }else if(dz< -12-max(0,b.vel-t.vel)*1.3||dz>min(86,gap+14))continue
     if(dz< -5.3&&b.vel<2&&b.l*side<.4)continue
     if(b.l*side<-.68&&(b===s||b.road||b.side!==side))continue
     if(abs(b.l)<.68&&dz>5.6&&abs(b.l-t.l)<2.78)continue
@@ -179,8 +190,12 @@ function plan(s,t){
   const race=s.race,u=max(0,t.speed)
   // Ultra: once the leading player is within 0.1 mile, opponents drop
   // their pace limits to close in. Each one was given a 50% chance to pass.
-  const chase=race.chasing
-  const free=pace(t,race.difficulty,chase?CHASE_BOOST:1)
+  const chase=t.chasing
+  const free=pace(t,race.difficulty,chase?1+t.relax:1)
+  // Rubber band: a catch-up car also gains drive force, as grip and
+  // pace limits alone cannot make it accelerate hard enough to close in.
+  t.surge=chase?1+t.relax*SURGE:1
+  t.gripSurge=chase?1+t.relax*GRIP_SURGE:1
   // A passer has to see the player to steer round it.
   const others=chase&&t.passer?s.raceBodiesAll:s.raceBodies
   let target=free,side=t.side,leader=null,gap=Infinity,close=false
@@ -198,12 +213,19 @@ function plan(s,t){
 
   // Commit before drawing alongside. The occupied lane check includes
   // approaching cars from behind and the intended side of other passers.
-  if(leader&&t.time>t.commit&&t.d>34&&gap>5.7){
+  // A stopped car or wreck can be passed from close behind: a car stuck
+  // nose to tail would otherwise never be able to steer round it.
+  // Time the pass takes: close the gap at the speed we can really reach,
+  // clear the car, then move back. Without a leader, just a lane return.
+  const lv=leader?leadingSpeed(leader):0
+  const need=leader?(gap+16)/max(4,min(free,u+9)-lv)+1.6:2.2
+  const stopped=leader&&(leader.wrecked||leadingSpeed(leader)<1.6)
+  if(leader&&t.time>t.commit&&t.d>34&&gap>(stopped?1.2:5.7)){
     const v=leadingSpeed(leader),closure=max(0,u-v)
     if(gap<min(125,40+closure*2.07)&&
         (v<free-.86||closure>1.2||leader.wrecked||leader.delay>.12)){
       const choice=abs(leader.l)>.56?-sign(leader.l):side
-      if(openSide(s,t,choice,gap,leader,others)){
+      if(openSide(s,t,choice,gap,leader,others,need)){
         side=choice
         t.commit=t.time+2.42
       }
@@ -221,12 +243,19 @@ function plan(s,t){
   for(const b of others){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
-    if(dz< -10||dz>(b.road&&b.sign<0?210:96))continue
+    if(dz< -10||dz>(b.road&&b.sign<0?ONCOMING_NEAR:96))continue
+    // An oncoming car that arrives after we're done doesn't limit the lane.
+    if(b.road&&b.sign<0&&dz>ONCOMING_NEAR)continue
     const v=leadingSpeed(b)
     const margin=clearance(b)
     const overlap=abs(t.l-b.l)
+    // A wreck or stopped car behind can't be hit, so it never boxes us in.
+    if(dz<-2&&(b.wrecked||v<1.6))continue
     if(dz<8&&dz> -9.8&&overlap>.69){
-      side=sign(t.l-b.l)
+      // Beside a car, move away from it. Behind a wreck or stopped car, go
+      // round on the side with room: the far side of the road can't clear it.
+      const blocker=dz>0&&(b.wrecked||v<1.6)
+      side=blocker&&abs(b.l)>.56?-sign(b.l):sign(t.l-b.l)
       lane=side*1.9
       t.commit=max(t.commit,t.time+.64)
       if(side>0)low=max(low,b.l+margin+.3)
@@ -281,7 +310,9 @@ function plan(s,t){
     const follow=max(0,v+(delta-.275*u)*.986)
     // Reserve room to steer from rest. A queued car can creep forward
     // once the other lane clears, even if the obstacle never moves.
-    const room=dz-5.25-2.37*max(0,margin+.08-overlap)
+    let room=dz-5.25-2.37*max(0,margin+.08-overlap)
+    // Creep out of a tight spot behind a wreck, or the car can't steer clear.
+    if(b.wrecked&&parked>0&&!onLine&&dz>1.2)room=max(room,2.2)
     const creep=v>=0&&!onLine&&parked>0?clamp(room*.93,0,4.35)*parked:0
     target=min(target,max(creep,min(stop,follow)))
   }
@@ -290,6 +321,15 @@ function plan(s,t){
     const dz=s.d-t.d
     if(dz>0&&dz<120)target=min(target,max(0,s.vel+(dz-9)*.35))
   }
+  // Nose to tail with a wreck, a car can't turn from rest: reverse a little
+  // to open the gap, then steer round it.
+  if(stopped&&gap<6&&u<.4){
+    t.stuck=(t.stuck||0)+.078
+    if(t.stuck>1.4){
+      t.backup=t.time+1.3
+      t.stuck=0
+    }
+  }else t.stuck=0
   t.side=side
   t.targetSpeed=target
   t.targetLane=lane
@@ -316,6 +356,15 @@ function navigate(t,dt){
   const want=lost?min(8.9,t.targetSpeed):t.targetSpeed
   const deficit=want-u
   const waiting=t.time<t.reaction||t.delay>0||t.wrecked
+  if(t.backup>t.time&&!t.wrecked){
+    // Holding the brake from rest engages reverse.
+    input.turn=0
+    input.throttle=0
+    input.brake=1
+    stepChassis(t,input,dt)
+    t.travel+=t.vel*dt
+    return
+  }
   input.turn=clamp((t.lane-t.l)*.466-t.lat*.108,-.963,.963)
   // Launch at the traction limit, then settle into each driver's own pace.
   const throttle=t.power+(1-t.power)*(1-smooth(42,104,t.d))
@@ -354,11 +403,21 @@ export function stepRace(s,dt){
   }
   if(r.elapsed>=r.nextPlan){
     r.nextPlan=r.elapsed+.078
-    const chasing=r.difficulty===2&&r.place===1&&r.behind!=null&&r.behind<=CHASE_RANGE
-    if(chasing&&!r.chasing){
-      for(const row of r.order)if(row.car)row.car.passer=Math.random()<.5
+    // Ultra rubber band, per opponent: n is the player's lead over that
+    // car in units of 0.1 mile, and its limits relax by 0.6n (60% at 0.1 mi,
+    // 100% from about 0.17 mi). It starts once the lead reaches 0.1 mile,
+    // whatever the standings, and lasts until the opponent draws level.
+    for(const row of r.order){
+      const t=row.car
+      if(!t)continue
+      const lead=s.d-t.d
+      if(r.difficulty!==2||s.finished||t.finished||lead<=0)t.chasing=false
+      else if(!t.chasing&&lead>=CHASE_RANGE){
+        t.chasing=true
+        t.passer=Math.random()<1
+      }
+      t.relax=t.chasing?min(1,max(.6,.6*lead/CHASE_RANGE)):0
     }
-    r.chasing=chasing
     bodies(s)
     for(const row of r.order){
       if(row.player||row.finishTime!=null)continue
