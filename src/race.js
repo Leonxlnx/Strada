@@ -134,14 +134,30 @@ function clearance(other){
   return 2.26+min(.95,1.58*abs(sin(other.yaw)))
 }
 
+// Everything an opponent has to steer around: the other racers and, in
+// Ultra, the ordinary road cars. Road cars get a world-space velocity.
+function bodies(s){
+  const list=s.raceBodies??(s.raceBodies=[])
+  list.length=0
+  for(const row of s.race.order)list.push(row.car||s)
+  if(s.race.difficulty===2){
+    for(const t of s.raceTraffic){
+      if(!t.active)continue
+      t.road=true
+      t.vel=t.speed*t.sign
+      list.push(t)
+    }
+  }
+  return list
+}
+
 function openSide(s,t,side,gap,leader){
-  for(const row of s.race.order){
-    const b=row.car||s
+  for(const b of s.raceBodies){
     if(b===t||b===leader||b.finished)continue
     const dz=b.d-t.d
     if(dz< -12-max(0,b.vel-t.vel)*1.3||dz>min(86,gap+14))continue
     if(dz< -5.3&&b.vel<2&&b.l*side<.4)continue
-    if(b.l*side<-.68&&(!row.car||b.side!==side))continue
+    if(b.l*side<-.68&&(b===s||b.road||b.side!==side))continue
     if(abs(b.l)<.68&&dz>5.6&&abs(b.l-t.l)<2.78)continue
     return false
   }
@@ -152,8 +168,7 @@ function plan(s,t){
   const race=s.race,u=max(0,t.speed)
   const free=pace(t,race.difficulty)
   let target=free,side=t.side,leader=null,gap=Infinity,close=false
-  for(const row of race.order){
-    const b=row.car||s
+  for(const b of s.raceBodies){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz< -45||dz>132)continue
@@ -186,12 +201,11 @@ function plan(s,t){
   const paired=close||t.d<72||t.time<t.commit
   let lane=paired?1.87*side:line
   if(!paired&&abs(t.l)>.83)side=sign(t.l)
-  let low=-2.87,high=2.87
-  for(const row of race.order){
-    const b=row.car||s
+  let low=-2.87,high=2.87,keep=-Infinity
+  for(const b of s.raceBodies){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
-    if(dz< -10||dz>96)continue
+    if(dz< -10||dz>(b.road&&b.sign<0?210:96))continue
     const v=leadingSpeed(b)
     const margin=clearance(b)
     const overlap=abs(t.l-b.l)
@@ -201,8 +215,12 @@ function plan(s,t){
       t.commit=max(t.commit,t.time+.64)
       if(side>0)low=max(low,b.l+margin+.3)
       else high=min(high,b.l-margin-.3)
-    }else if(dz>0&&abs(b.l)<.79&&v<free-1){
-      if(side>0)low=max(low,b.l+margin+.34)
+    }else if(dz>0&&(abs(b.l)<.79||b.road)&&v<free-1){
+      if(b.road&&b.sign<0){
+        low=max(low,b.l+margin+.34)
+        keep=max(keep,b.l+margin+.34)
+      }
+      else if(side>0)low=max(low,b.l+margin+.34)
       else high=min(high,b.l-margin-.34)
     }
   }
@@ -210,15 +228,19 @@ function plan(s,t){
   // vehicle. Neither driver should steer back into it to make room for
   // the car passing on its far side.
   if(low<=high)lane=clamp(lane,low,high)
+  // Never stay in the path of an oncoming car: fall in behind the traffic
+  // beside it instead; the following logic below then brakes for that car.
+  lane=max(lane,keep)
   lane=clamp(lane,-2.87,2.87)
-  for(const row of race.order){
-    const b=row.car||s
+  for(const b of s.raceBodies){
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz<=0||dz>139)continue
     const v=leadingSpeed(b),margin=clearance(b),overlap=abs(t.l-b.l)
     const onLine=abs(lane-b.l)<margin
     if(overlap>margin+.08&&!onLine)continue
+    // Oncoming road cars are avoided by lane; only brake if still in the way.
+    if(b.road&&b.sign<0&&overlap>margin-.2&&!onLine)continue
     // A following driver's service brake retains space for an emergency
     // stop, but releases progressively once a new lane is actually clear.
     const parked=1-smooth(1.6,6,v)
@@ -295,6 +317,7 @@ export function stepRace(s,dt){
   }
   if(r.elapsed>=r.nextPlan){
     r.nextPlan=r.elapsed+.078
+    bodies(s)
     for(const row of r.order){
       if(row.player||row.finishTime!=null)continue
       weather(s,row.car)

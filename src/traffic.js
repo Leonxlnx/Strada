@@ -170,6 +170,19 @@ function plan(s,list=s.traffic){
       // Stay predictable, but leave more room to a faster touring driver.
       lane=max(lane,2.392)
     }
+    if(list===s.raceTraffic){
+      // Road drivers also give way to the race opponents.
+      for(const o of s.traffic){
+        if(!o.active||o.finished||o.vel<3)continue
+        const dq=(o.d-t.d)*direction
+        const dy=abs(t.l-o.l)-abs(sin(o.yaw))*1.45
+        if(dq>0&&dq<83&&dy<2.69){
+          lane=2.717
+          if(direction===1||o.wrecked||o.vel<1.6)target=min(target,follow(dq,t.speed,o.vel*direction))
+          else if(dq<55)target=min(target,max(0,(dq-6.2)*.586))
+        }
+      }
+    }
     if(s.passing&&s.autopilot&&direction===1&&t.d<=s.passing.d&&t.d>s.d-12){
       // A yielding driver takes the outside of the lane and eases off.
       target=min(target,max(15.42,t.speed-1.11))
