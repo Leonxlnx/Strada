@@ -6,7 +6,7 @@ import {LENGTH,clamp,curve,smooth} from './route.js'
 
 const {abs,cos,sin,max,min,sign,sqrt}=Math
 // 0.1 mile: the distance the HUD shows to the car behind.
-const CHASE_RANGE=160.9344,ONCOMING_NEAR=110,SURGE=1.2,GRIP_SURGE=1
+const CHASE_RANGE=80.4672,ONCOMING_NEAR=110,SURGE=1.2,GRIP_SURGE=1
 export const difficultyNames=['Club','Pro','Ultra']
 export const raceGrid=[
   {name:'G. Serra',carId:1,tint:1},
@@ -416,7 +416,9 @@ export function stepRace(s,dt){
         t.chasing=true
         t.passer=Math.random()<1
       }
-      t.relax=t.chasing?min(1,max(.6,.6*lead/CHASE_RANGE)):0
+      // Ratchet: the peak is kept until the opponent passes the player, so
+      // closing in never weakens it. Passing switches the chase off.
+      t.relax=t.chasing?max(t.relax||0,.5,.5*lead/CHASE_RANGE):0
     }
     bodies(s)
     for(const row of r.order){
